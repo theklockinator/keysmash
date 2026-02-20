@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
-import { canMatch, createMatch } from "./matchmaking";
+import { findBestMatch, createMatch } from "./matchmaking";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 export interface QueueEntry {
@@ -72,23 +72,19 @@ export function joinMatchmakingQueue(
       const isCoordinator = sorted[0].userId === entry.userId;
       if (!isCoordinator) return;
 
-      for (let i = 0; i < sorted.length - 1; i++) {
-        for (let j = i + 1; j < sorted.length; j++) {
-          if (canMatch(sorted[i], sorted[j])) {
-            matched = true;
-            const match = createMatch(sorted[i], sorted[j]);
+      const bestPair = findBestMatch(sorted);
+      if (bestPair) {
+        matched = true;
+        const match = createMatch(bestPair[0], bestPair[1]);
 
-            channel.send({
-              type: "broadcast",
-              event: "match_found",
-              payload: match,
-            });
+        channel.send({
+          type: "broadcast",
+          event: "match_found",
+          payload: match,
+        });
 
-            if (match.players.some((p) => p.id === entry.userId)) {
-              onMatched(match);
-            }
-            return;
-          }
+        if (match.players.some((p) => p.id === entry.userId)) {
+          onMatched(match);
         }
       }
     })

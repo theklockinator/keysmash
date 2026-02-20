@@ -85,6 +85,7 @@ export function WpmCompareChart({
               axisLine={{ stroke: "var(--color-border)" }}
               tickLine={false}
               tickFormatter={(v) => `${v}s`}
+              minTickGap={20}
             />
             <YAxis
               tick={{ fill: "var(--color-text-secondary)", fontSize: 10 }}

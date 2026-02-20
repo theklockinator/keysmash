@@ -20,6 +20,7 @@ interface MatchArenaProps {
   matchState: MatchState;
   userId: string;
   phase: "countdown" | "racing" | "finished";
+  isRanked?: boolean;
   onSendProgress: (progress: number, wpm: number, finished: boolean) => void;
   onPlayAgain: () => void;
 }
@@ -28,6 +29,7 @@ export function MatchArena({
   matchState,
   userId,
   phase,
+  isRanked = true,
   onSendProgress,
   onPlayAgain,
 }: MatchArenaProps) {
@@ -77,8 +79,11 @@ export function MatchArena({
         setTimeLeft(Math.ceil(remaining));
 
         const players = matchPlayersRef.current;
-        const oppPlayer = players.find((p) => p.id !== userId);
-        const sec = Math.round(elapsed);
+        const opponents = players.filter((p) => p.id !== userId);
+        const topOpp = opponents.length > 0
+          ? opponents.reduce((best, p) => (p.wpm > best.wpm ? p : best), opponents[0])
+          : null;
+        const sec = Math.floor(elapsed);
         const liveMyWpm = elapsed > 0.5
           ? calculateWpm(correctCharsRef.current, elapsed)
           : 0;
@@ -90,7 +95,7 @@ export function MatchArena({
           wpmHistoryRef.current.push({
             time: sec,
             myWpm: liveMyWpm,
-            opponentWpm: oppPlayer?.wpm ?? 0,
+            opponentWpm: topOpp?.wpm ?? 0,
           });
         }
 
@@ -101,12 +106,12 @@ export function MatchArena({
           const last = wpmHistoryRef.current[wpmHistoryRef.current.length - 1];
           if (last && last.time === matchState.duration) {
             last.myWpm = finalWpm;
-            last.opponentWpm = oppPlayer?.wpm ?? 0;
+            last.opponentWpm = topOpp?.wpm ?? 0;
           } else {
             wpmHistoryRef.current.push({
               time: matchState.duration,
               myWpm: finalWpm,
-              opponentWpm: oppPlayer?.wpm ?? 0,
+              opponentWpm: topOpp?.wpm ?? 0,
             });
           }
           pendingProgressRef.current = {
@@ -120,6 +125,31 @@ export function MatchArena({
       return () => clearInterval(interval);
     }
   }, [phase, matchState.duration, userId]);
+
+  // Save WPM history when phase transitions to finished (safety net for early finishes)
+  useEffect(() => {
+    if (phase === "finished" && wpmHistoryRef.current.length > 0 && wpmHistory.length === 0) {
+      const elapsed = startTimeRef.current > 0
+        ? (Date.now() - startTimeRef.current) / 1000
+        : matchState.duration;
+      const finalWpm = calculateWpm(correctCharsRef.current, elapsed);
+      const players = matchPlayersRef.current;
+      const opponents = players.filter((p) => p.id !== userId);
+      const topOpp = opponents.length > 0
+        ? opponents.reduce((best, p) => (p.wpm > best.wpm ? p : best), opponents[0])
+        : null;
+      const sec = Math.round(elapsed);
+      const last = wpmHistoryRef.current[wpmHistoryRef.current.length - 1];
+      if (!last || last.time < sec) {
+        wpmHistoryRef.current.push({
+          time: sec,
+          myWpm: finalWpm,
+          opponentWpm: topOpp?.wpm ?? 0,
+        });
+      }
+      setWpmHistory([...wpmHistoryRef.current]);
+    }
+  }, [phase, wpmHistory.length, userId, matchState.duration]);
 
   // Countdown display
   useEffect(() => {
@@ -289,11 +319,17 @@ export function MatchArena({
   }, [handleKeyDown]);
 
   useEffect(() => {
-    containerRef.current?.focus();
+    if (phase === "racing") {
+      const timer = setTimeout(() => {
+        containerRef.current?.focus();
+      }, 50);
+      return () => clearTimeout(timer);
+    }
   }, [phase]);
 
   const me = matchState.players.find((p) => p.id === userId);
-  const opponent = matchState.players.find((p) => p.id !== userId);
+  const others = matchState.players.filter((p) => p.id !== userId);
+  const opponent = others[0]; // For 1v1, this is the opponent
 
   if (phase === "countdown") {
     return (
@@ -312,20 +348,26 @@ export function MatchArena({
           className="mt-4 text-sm"
           style={{ color: "var(--color-text-secondary)" }}
         >
-          vs {opponent?.username ?? "opponent"} · {matchState.duration}s
+          {others.length === 1 
+            ? `vs ${others[0].username} · ${matchState.duration}s`
+            : `${matchState.players.length} players · ${matchState.duration}s`
+          }
         </p>
       </div>
     );
   }
 
   if (phase === "finished") {
-    const iWon = me && opponent && me.wpm > opponent.wpm;
-    const isDraw = me && opponent && me.wpm === opponent.wpm;
+    const sortedPlayers = [...matchState.players].sort((a, b) => b.wpm - a.wpm);
+    const myRank = sortedPlayers.findIndex(p => p.id === userId);
+    const iWon = myRank === 0;
+    const isDraw = !iWon && sortedPlayers[0].wpm === me?.wpm;
+    
     const eloResult =
-      me && opponent
+      isRanked && me && others.length === 1
         ? calculateElo(
             me.elo,
-            opponent.elo,
+            others[0].elo,
             iWon ? "a" : isDraw ? "draw" : "b"
           )
         : null;
@@ -350,82 +392,119 @@ export function MatchArena({
         >
           {iWon ? "VICTORY" : isDraw ? "DRAW" : "DEFEAT"}
         </p>
-
-        <div className="grid grid-cols-2 gap-8 my-8 max-w-md mx-auto">
-          <div className="text-center">
-            <p
-              className="font-medium mb-1"
-              style={{ color: "var(--color-accent)" }}
-            >
-              {me?.username}
-            </p>
-            <p
-              className="text-3xl font-mono font-bold"
-              style={{ color: "var(--color-text)" }}
-            >
-              {me?.wpm ?? 0}
-            </p>
-            <p
-              className="text-xs"
-              style={{ color: "var(--color-text-secondary)" }}
-            >
-              wpm
-            </p>
-            <p
-              className="text-sm font-mono mt-1"
-              style={{ color: "var(--color-text-secondary)" }}
-            >
-              {accuracy}% accuracy
-            </p>
-            {eloResult && (
-              <div className="mt-2">
-                <RankBadge elo={eloResult.newRatingA} size="sm" />
-                <p
-                  className="text-xs mt-1"
-                  style={{
-                    color: iWon
-                      ? "var(--color-accent)"
-                      : "var(--color-error)",
-                  }}
-                >
-                  {iWon ? "+" : "-"}
-                  {eloResult.change}
-                </p>
-              </div>
-            )}
+        
+        {others.length === 1 ? (
+          <div className="grid grid-cols-2 gap-8 my-8 max-w-md mx-auto">
+            <div className="text-center">
+              <p
+                className="font-medium mb-1"
+                style={{ color: "var(--color-accent)" }}
+              >
+                {me?.username}
+              </p>
+              <p
+                className="text-3xl font-mono font-bold"
+                style={{ color: "var(--color-text)" }}
+              >
+                {me?.wpm ?? 0}
+              </p>
+              <p
+                className="text-xs"
+                style={{ color: "var(--color-text-secondary)" }}
+              >
+                wpm
+              </p>
+              <p
+                className="text-sm font-mono mt-1"
+                style={{ color: "var(--color-text-secondary)" }}
+              >
+                {accuracy}% accuracy
+              </p>
+              {eloResult && (
+                <div className="mt-2">
+                  <RankBadge elo={eloResult.newRatingA} size="sm" />
+                  <p
+                    className="text-xs mt-1"
+                    style={{
+                      color: iWon
+                        ? "var(--color-accent)"
+                        : "var(--color-error)",
+                    }}
+                  >
+                    {iWon ? "+" : "-"}
+                    {eloResult.change}
+                  </p>
+                </div>
+              )}
+            </div>
+            <div className="text-center">
+              <p
+                className="font-medium mb-1"
+                style={{ color: "var(--color-text-secondary)" }}
+              >
+                {others[0].username}
+              </p>
+              <p
+                className="text-3xl font-mono font-bold"
+                style={{ color: "var(--color-text)" }}
+              >
+                {others[0].wpm ?? 0}
+              </p>
+              <p
+                className="text-xs"
+                style={{ color: "var(--color-text-secondary)" }}
+              >
+                wpm
+              </p>
+              {eloResult && (
+                <div className="mt-2">
+                  <RankBadge elo={eloResult.newRatingB} size="sm" />
+                </div>
+              )}
+            </div>
           </div>
-          <div className="text-center">
-            <p
-              className="font-medium mb-1"
-              style={{ color: "var(--color-text-secondary)" }}
-            >
-              {opponent?.username}
-            </p>
-            <p
-              className="text-3xl font-mono font-bold"
-              style={{ color: "var(--color-text)" }}
-            >
-              {opponent?.wpm ?? 0}
-            </p>
-            <p
-              className="text-xs"
-              style={{ color: "var(--color-text-secondary)" }}
-            >
-              wpm
-            </p>
-            {eloResult && opponent && (
-              <div className="mt-2">
-                <RankBadge elo={eloResult.newRatingB} size="sm" />
-              </div>
-            )}
+        ) : (
+          <div className="my-8 max-w-md mx-auto bg-[var(--color-bg-secondary)] rounded-2xl p-6 border border-[var(--color-border)]">
+            <div className="space-y-4">
+              {sortedPlayers.map((p, i) => {
+                const isMe = p.id === userId;
+                return (
+                  <div key={p.id} className="flex items-center gap-4">
+                    <span className="text-xl font-bold font-mono w-6" style={{ color: i === 0 ? "var(--color-accent)" : "var(--color-text-secondary)" }}>
+                      {i + 1}
+                    </span>
+                    <div className="flex-1 text-left">
+                      <p className="font-medium" style={{ color: isMe ? "var(--color-accent)" : "var(--color-text)" }}>
+                        {p.username} {isMe && "(you)"}
+                      </p>
+                      {isRanked && <RankBadge elo={p.elo} size="xs" />}
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xl font-bold font-mono">{p.wpm}</p>
+                      <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-secondary)]">wpm</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-6 pt-4 border-t border-[var(--color-border)] text-left">
+              <p className="text-sm" style={{ color: "var(--color-text-secondary)" }}>
+                Your accuracy: <span className="font-mono font-bold text-[var(--color-text)]">{accuracy}%</span>
+              </p>
+            </div>
           </div>
-        </div>
+        )}
 
-        <WpmCompareChart
-          data={wpmHistory}
-          myName={me?.username ?? "you"}
-          opponentName={opponent?.username ?? "opponent"}
-        />
+        {others.length > 0 && (
+          <WpmCompareChart
+            data={wpmHistory}
+            myName={me?.username ?? "you"}
+            opponentName={others.length === 1
+              ? (others[0].username ?? "opponent")
+              : "best opponent"
+            }
+          />
+        )}
 
         <button
           onClick={onPlayAgain}

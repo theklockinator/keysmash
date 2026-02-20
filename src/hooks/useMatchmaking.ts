@@ -11,6 +11,7 @@ interface UseMatchmakingReturn {
   matchState: MatchState | null;
   queueCount: number;
   queueTime: number;
+  userElo: number;
   joinQueue: (userId: string, username: string, elo: number, duration: number) => void;
   leaveQueue: () => void;
   sendProgress: (progress: number, wpm: number, finished: boolean) => void;
@@ -21,6 +22,7 @@ export function useMatchmaking(): UseMatchmakingReturn {
   const [matchState, setMatchState] = useState<MatchState | null>(null);
   const [queueCount, setQueueCount] = useState(0);
   const [queueTime, setQueueTime] = useState(0);
+  const [userElo, setUserElo] = useState(0);
 
   const queueRef = useRef<{ channel: RealtimeChannel; leave: () => void } | null>(null);
   const matchRef = useRef<{
@@ -57,6 +59,7 @@ export function useMatchmaking(): UseMatchmakingReturn {
     (userId: string, username: string, elo: number, duration: number) => {
       cleanup();
       userIdRef.current = userId;
+      setUserElo(elo);
       setPhase("queuing");
       setQueueTime(0);
       queueStartRef.current = Date.now();
@@ -141,6 +144,7 @@ export function useMatchmaking(): UseMatchmakingReturn {
     matchState,
     queueCount,
     queueTime,
+    userElo,
     joinQueue,
     leaveQueue,
     sendProgress,
