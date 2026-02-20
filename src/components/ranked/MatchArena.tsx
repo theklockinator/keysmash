@@ -477,7 +477,7 @@ export function MatchArena({
                       <p className="font-medium" style={{ color: isMe ? "var(--color-accent)" : "var(--color-text)" }}>
                         {p.username} {isMe && "(you)"}
                       </p>
-                      {isRanked && <RankBadge elo={p.elo} size="xs" />}
+                      {isRanked && <RankBadge elo={p.elo} size="sm" />}
                     </div>
                     <div className="text-right">
                       <p className="text-xl font-bold font-mono">{p.wpm}</p>
