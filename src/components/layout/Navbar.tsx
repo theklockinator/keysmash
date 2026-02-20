@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { useAuthStore } from "@/stores/authStore";
 
 const navLinks = [
-  { href: "/ranked", label: "ranked" },
+  { href: "/multi", label: "multi" },
   { href: "/daily", label: "daily" },
   { href: "/practice", label: "practice" },
   { href: "/leaderboard", label: "leaderboard" },

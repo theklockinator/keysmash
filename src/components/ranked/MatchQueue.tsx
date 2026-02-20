@@ -1,14 +1,20 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { getEloRange } from "@/lib/ranked/matchmaking";
 
 interface MatchQueueProps {
   queueCount: number;
   queueTime: number;
+  userElo: number;
   onCancel: () => void;
 }
 
-export function MatchQueue({ queueCount, queueTime, onCancel }: MatchQueueProps) {
+export function MatchQueue({ queueCount, queueTime, userElo, onCancel }: MatchQueueProps) {
+  const range = getEloRange(queueTime);
+  const eloLow = Math.max(0, userElo - range);
+  const eloHigh = userElo + range;
+
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.95 }}
@@ -43,6 +49,33 @@ export function MatchQueue({ queueCount, queueTime, onCancel }: MatchQueueProps)
         <p className="text-sm mt-1" style={{ color: "var(--color-text-secondary)" }}>
           {queueCount} in queue · {formatTime(queueTime)}
         </p>
+
+        <div
+          className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-mono"
+          style={{
+            backgroundColor: "var(--color-bg-secondary)",
+            border: "1px solid var(--color-border)",
+          }}
+        >
+          <span style={{ color: "var(--color-text-secondary)" }}>
+            searching
+          </span>
+          <span style={{ color: "var(--color-accent)" }}>
+            ±{Math.round(range)}
+          </span>
+          <span style={{ color: "var(--color-text-secondary)" }}>
+            ELO ({eloLow}–{eloHigh})
+          </span>
+        </div>
+
+        {queueTime >= 10 && (
+          <p
+            className="mt-2 text-[11px]"
+            style={{ color: "var(--color-text-secondary)", opacity: 0.6 }}
+          >
+            range expands over time to find a match faster
+          </p>
+        )}
       </div>
 
       <button
