@@ -8,6 +8,7 @@ import Link from "next/link";
 
 type LeaderboardTab = "ranked" | "wpm" | "daily";
 type TimePeriod = "all" | "monthly" | "weekly" | "daily";
+type TimeControl = "all" | 15 | 30 | 60 | 120;
 
 interface RankedEntry {
   id: string;
@@ -36,6 +37,7 @@ interface DailyEntry {
 export default function LeaderboardPage() {
   const [tab, setTab] = useState<LeaderboardTab>("ranked");
   const [period, setPeriod] = useState<TimePeriod>("all");
+  const [timeControl, setTimeControl] = useState<TimeControl>("all");
   const [rankedData, setRankedData] = useState<RankedEntry[]>([]);
   const [wpmData, setWpmData] = useState<WpmEntry[]>([]);
   const [dailyData, setDailyData] = useState<DailyEntry[]>([]);
@@ -43,6 +45,11 @@ export default function LeaderboardPage() {
 
   const todayStr = useMemo(() => getGMTDateString(), []);
   const todayChallenge = useMemo(() => getDailyChallenge(todayStr), [todayStr]);
+
+  const handleTabChange = useCallback((newTab: LeaderboardTab) => {
+    setTab(newTab);
+    setLoading(true);
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -65,6 +72,10 @@ export default function LeaderboardPage() {
         .eq("mode", "time")
         .order("wpm", { ascending: false })
         .limit(100);
+
+      if (timeControl !== "all") {
+        query = query.eq("config->>duration" as string, String(timeControl));
+      }
 
       if (period === "daily") {
         const dayAgo = new Date(Date.now() - 86400000).toISOString();
@@ -89,7 +100,7 @@ export default function LeaderboardPage() {
       setDailyData((data as unknown as DailyEntry[]) ?? []);
     }
     setLoading(false);
-  }, [tab, period, todayStr]);
+  }, [tab, period, timeControl, todayStr]);
 
   useEffect(() => {
     fetchData();
@@ -111,35 +122,51 @@ export default function LeaderboardPage() {
         >
           <TabButton
             active={tab === "ranked"}
-            onClick={() => setTab("ranked")}
+            onClick={() => handleTabChange("ranked")}
           >
             ranked
           </TabButton>
-          <TabButton active={tab === "wpm"} onClick={() => setTab("wpm")}>
+          <TabButton active={tab === "wpm"} onClick={() => handleTabChange("wpm")}>
             best wpm
           </TabButton>
-          <TabButton active={tab === "daily"} onClick={() => setTab("daily")}>
+          <TabButton active={tab === "daily"} onClick={() => handleTabChange("daily")}>
             daily
           </TabButton>
         </div>
 
         {tab === "wpm" && (
-          <div
-            className="flex gap-1 rounded-xl p-1"
-            style={{ backgroundColor: "var(--color-bg-secondary)" }}
-          >
-            {(["all", "monthly", "weekly", "daily"] as TimePeriod[]).map(
-              (p) => (
+          <>
+            <div
+              className="flex gap-1 rounded-xl p-1"
+              style={{ backgroundColor: "var(--color-bg-secondary)" }}
+            >
+              {(["all", "monthly", "weekly", "daily"] as TimePeriod[]).map(
+                (p) => (
+                  <TabButton
+                    key={p}
+                    active={period === p}
+                    onClick={() => setPeriod(p)}
+                  >
+                    {p}
+                  </TabButton>
+                )
+              )}
+            </div>
+            <div
+              className="flex gap-1 rounded-xl p-1"
+              style={{ backgroundColor: "var(--color-bg-secondary)" }}
+            >
+              {(["all", 15, 30, 60, 120] as TimeControl[]).map((tc) => (
                 <TabButton
-                  key={p}
-                  active={period === p}
-                  onClick={() => setPeriod(p)}
+                  key={tc}
+                  active={timeControl === tc}
+                  onClick={() => setTimeControl(tc)}
                 >
-                  {p}
+                  {tc === "all" ? "all" : `${tc}s`}
                 </TabButton>
-              )
-            )}
-          </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
 
