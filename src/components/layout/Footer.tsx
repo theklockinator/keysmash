@@ -7,7 +7,7 @@ export function Footer() {
         className="max-w-5xl mx-auto flex items-center justify-between text-xs"
         style={{ color: "var(--color-text-secondary)" }}
       >
-        <span>keysmash v0.1</span>
+        <span>keysmash v1.11</span>
         <div className="flex items-center gap-4">
           <a
             href="https://github.com"

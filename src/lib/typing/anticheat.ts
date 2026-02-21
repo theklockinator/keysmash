@@ -5,14 +5,13 @@ export interface AntiCheatResult {
   reasons: string[];
 }
 
-const MAX_REALISTIC_WPM = 250;
+const MAX_REALISTIC_WPM = 360;
 const MIN_KEYSTROKE_INTERVAL_MS = 15;
 const TIMING_UNIFORMITY_THRESHOLD = 0.05;
 
 export function analyzeReplay(
   keystrokes: Keystroke[],
   wpm: number,
-  accuracy: number
 ): AntiCheatResult {
   const reasons: string[] = [];
 
@@ -31,7 +30,7 @@ export function analyzeReplay(
   }
 
   const tooFast = intervals.filter((i) => i < MIN_KEYSTROKE_INTERVAL_MS);
-  if (tooFast.length > intervals.length * 0.2) {
+  if (tooFast.length > intervals.length * 0.25) {
     reasons.push("Too many impossibly fast keystrokes");
   }
 
@@ -44,11 +43,6 @@ export function analyzeReplay(
     if (cv < TIMING_UNIFORMITY_THRESHOLD) {
       reasons.push("Typing timing suspiciously uniform (possible bot)");
     }
-  }
-
-  const hasBackspace = keystrokes.some((k) => k.key === "Backspace");
-  if (!hasBackspace && accuracy === 100 && wpm > 100) {
-    reasons.push("Perfect accuracy with no corrections at high speed");
   }
 
   return {
